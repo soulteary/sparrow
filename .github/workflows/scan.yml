@@ -27,10 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Check out code into the Go module directory
-      uses: actions/checkout@v2
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Security Scan
-      uses: securego/gosec@6cd9e6289db3ae9a81f9d0a4f6f7aacb4bca4410
+      uses: securego/gosec@3e309094c05c469c5b2b2c6c07a8514f24a639f0 # v2.31.0
       with:
         args: '-no-fail -fmt sarif -out results.sarif ./...'
 
@@ -40,6 +40,6 @@ jobs:
         sed -i "/null/d" results.sarif
 
     - name: Upload SARIF file
-      uses: github/codeql-action/upload-sarif@v2
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       with:
         sarif_file: results.sarif

@@ -149,78 +149,61 @@ func sendRecv(t *testing.T, ws *Conn) {
 }
 
 func TestProxyDial(t *testing.T) {
-
-	s := newServer(t)
-	defer s.Close()
-
-	surl, _ := url.Parse(s.Server.URL)
-
-	cstDialer := cstDialer // make local copy for modification on next line.
-	cstDialer.Proxy = http.ProxyURL(surl)
-
-	connect := false
-	origHandler := s.Server.Config.Handler
-
-	// Capture the request Host header.
-	s.Server.Config.Handler = http.HandlerFunc(
-		func(w http.ResponseWriter, r *http.Request) {
-			if r.Method == http.MethodConnect {
-				connect = true
-				w.WriteHeader(http.StatusOK)
-				return
-			}
-
-			if !connect {
-				t.Log("connect not received")
-				http.Error(w, "connect not received", http.StatusMethodNotAllowed)
-				return
-			}
-			origHandler.ServeHTTP(w, r)
-		})
-
-	ws, _, err := cstDialer.Dial(s.URL, nil)
-	if err != nil {
-		t.Fatalf("Dial: %v", err)
-	}
-	defer ws.Close()
-	sendRecv(t, ws)
+	testProxyDial(t, false)
 }
 
 func TestProxyAuthorizationDial(t *testing.T) {
+	testProxyDial(t, true)
+}
+
+// CONNECT requires a tunnel. The HTTP server no longer treats a second
+// request on a normal CONNECT response as a WebSocket upgrade.
+func testProxyDial(t *testing.T, auth bool) {
 	s := newServer(t)
 	defer s.Close()
-
-	surl, _ := url.Parse(s.Server.URL)
-	surl.User = url.UserPassword("username", "password")
-
-	cstDialer := cstDialer // make local copy for modification on next line.
-	cstDialer.Proxy = http.ProxyURL(surl)
-
-	connect := false
-	origHandler := s.Server.Config.Handler
-
-	// Capture the request Host header.
-	s.Server.Config.Handler = http.HandlerFunc(
-		func(w http.ResponseWriter, r *http.Request) {
-			proxyAuth := r.Header.Get("Proxy-Authorization")
-			expectedProxyAuth := "Basic " + base64.StdEncoding.EncodeToString([]byte("username:password"))
-			if r.Method == http.MethodConnect && proxyAuth == expectedProxyAuth {
-				connect = true
-				w.WriteHeader(http.StatusOK)
-				return
-			}
-
-			if !connect {
-				t.Log("connect with proxy authorization not received")
-				http.Error(w, "connect with proxy authorization not received", http.StatusMethodNotAllowed)
-				return
-			}
-			origHandler.ServeHTTP(w, r)
-		})
-
-	ws, _, err := cstDialer.Dial(s.URL, nil)
+	target := s.Listener.Addr().String()
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		expected := ""
+		if auth {
+			expected = "Basic " + base64.StdEncoding.EncodeToString([]byte("username:password"))
+		}
+		if r.Method != http.MethodConnect || r.Host != target || r.Header.Get("Proxy-Authorization") != expected {
+			t.Errorf("unexpected CONNECT request for %s", r.Host)
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
+		}
+		backend, err := net.DialTimeout("tcp", target, 5*time.Second)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer backend.Close()
+		conn, rw, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer conn.Close()
+		if _, err := io.WriteString(conn, "HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
+			t.Error(err)
+			return
+		}
+		go func() { io.Copy(backend, rw.Reader); backend.Close() }()
+		io.Copy(conn, backend)
+	}))
+	defer proxy.Close()
+	surl, err := url.Parse(proxy.URL)
 	if err != nil {
-		t.Fatalf("Dial: %v", err)
+		t.Fatal(err)
+	}
+	if auth {
+		surl.User = url.UserPassword("username", "password")
+	}
+	dialer := cstDialer
+	dialer.Proxy = http.ProxyURL(surl)
+	ws, _, err := dialer.Dial(s.URL, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
 	defer ws.Close()
 	sendRecv(t, ws)
