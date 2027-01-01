@@ -6,7 +6,7 @@ builds:
       env:
         - CGO_ENABLED=0
       ldflags:
-        - -w -s -X "github.com/soulteary/sparrow/internal/version.Version={{ .Tag }}"
+        - -w -s -X "github.com/soulteary/sparrow/internal/version.Version={{ .Version }}"
     id: macos
     goos: [ darwin ]
     goarch: [ amd64, arm64 ]
