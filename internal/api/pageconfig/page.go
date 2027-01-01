@@ -3,12 +3,12 @@ package pageconfig
 import (
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/soulteary/sparrow/internal/datatypes"
 	"github.com/soulteary/sparrow/internal/define"
+	"github.com/soulteary/sparrow/internal/server"
 )
 
-func GetConfig(c *gin.Context) {
+func GetConfig(w http.ResponseWriter, r *http.Request) {
 	var pageInfo datatypes.PageInfo
 
 	pageInfo.Props.PageProps.User.ID = define.MOCK_USER_ID
@@ -37,9 +37,9 @@ func GetConfig(c *gin.Context) {
 		pageInfo.Query.Model = "text-davinci-002-plugins"
 	}
 
-	pageInfo.BuildID = c.Query("BuildID")
-	chatId := c.Query("ChatID")
-	model := c.Query("Model")
+	pageInfo.BuildID = r.URL.Query().Get("BuildID")
+	chatId := r.URL.Query().Get("ChatID")
+	model := r.URL.Query().Get("Model")
 	if model != "" {
 		pageInfo.Query.Model = model
 	}
@@ -51,5 +51,5 @@ func GetConfig(c *gin.Context) {
 		pageInfo.Page = "/"
 	}
 
-	c.JSON(http.StatusOK, &pageInfo)
+	server.WriteJSON(w, http.StatusOK, &pageInfo)
 }

@@ -92,34 +92,35 @@ func (t cstHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad protocol", http.StatusBadRequest)
 		return
 	}
+	// Hijacked connections can outlive the test. Do not log through t after upgrade.
 	ws, err := cstUpgrader.Upgrade(w, r, http.Header{"Set-Cookie": {"sessionID=1234"}})
 	if err != nil {
-		t.Logf("Upgrade: %v", err)
+		log.Printf("Upgrade: %v", err)
 		return
 	}
 	defer ws.Close()
 
 	if ws.Subprotocol() != "p1" {
-		t.Logf("Subprotocol() = %s, want p1", ws.Subprotocol())
+		log.Printf("Subprotocol() = %s, want p1", ws.Subprotocol())
 		ws.Close()
 		return
 	}
 	op, rd, err := ws.NextReader()
 	if err != nil {
-		t.Logf("NextReader: %v", err)
+		log.Printf("NextReader: %v", err)
 		return
 	}
 	wr, err := ws.NextWriter(op)
 	if err != nil {
-		t.Logf("NextWriter: %v", err)
+		log.Printf("NextWriter: %v", err)
 		return
 	}
 	if _, err = io.Copy(wr, rd); err != nil {
-		t.Logf("NextWriter: %v", err)
+		log.Printf("NextWriter: %v", err)
 		return
 	}
 	if err := wr.Close(); err != nil {
-		t.Logf("Close: %v", err)
+		log.Printf("Close: %v", err)
 		return
 	}
 }

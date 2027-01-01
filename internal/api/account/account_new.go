@@ -3,8 +3,8 @@ package account
 import (
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/soulteary/sparrow/internal/define"
+	"github.com/soulteary/sparrow/internal/server"
 )
 
 type NewTempProcessorTypes struct {
@@ -57,7 +57,7 @@ type NewTempCheck struct {
 	TempApAvailableAt string          `json:"temp_ap_available_at,omitempty"` // removed 0713
 }
 
-func AccountTempCheck(c *gin.Context) {
+func AccountTempCheck(w http.ResponseWriter, r *http.Request) {
 	data := NewTempCheck{
 		Accounts: NewTempAccounts{
 			Default: NewTempDefault{
@@ -113,5 +113,5 @@ func AccountTempCheck(c *gin.Context) {
 		data.Accounts.Default.Entitlement.SubscriptionPlan = "chatgptplusplan" // or: "chatgptplusfreeplan"
 	}
 
-	c.JSON(http.StatusOK, data)
+	server.WriteJSON(w, http.StatusOK, data)
 }

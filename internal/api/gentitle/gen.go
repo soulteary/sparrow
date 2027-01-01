@@ -3,11 +3,11 @@ package gentitle
 import (
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/soulteary/sparrow/internal/datatypes"
+	"github.com/soulteary/sparrow/internal/server"
 )
 
-func GetTitle(c *gin.Context) {
+func GetTitle(w http.ResponseWriter, r *http.Request) {
 	// tips: When the content is empty, do not update the page title
-	c.JSON(http.StatusOK, datatypes.GenTitle{Title: ""})
+	server.WriteJSON(w, http.StatusOK, datatypes.GenTitle{Title: ""})
 }

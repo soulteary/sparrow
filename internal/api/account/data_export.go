@@ -1,12 +1,15 @@
 package account
 
 import (
+	"encoding/json"
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/soulteary/sparrow/internal/mock"
 )
 
-func DataExport(c *gin.Context) {
-	c.PureJSON(http.StatusOK, mock.DataExport())
+func DataExport(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	enc.Encode(mock.DataExport())
 }

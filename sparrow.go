@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net/http"
 	"time"
 
 	eb "github.com/soulteary/sparrow/components/event-broker"
@@ -16,17 +17,18 @@ import (
 
 var brokerPool = eb.NewBrokerManager(256)
 
+func newHandler(pool *eb.BrokersPool) http.Handler {
+	mux := http.NewServeMux()
+	api.AuthSession(mux)
+	api.Public(mux)
+	api.Backend(mux, pool)
+	return server.Handler(mux)
+}
+
 func main() {
 	fmt.Printf("Sparrow v%s\n", version.Version)
 
 	lcs.InitStorage(define.LOCAL_CONVERSATION_STORAGE_PATH)
-
-	engine := server.SetupEngine()
-	engine.Use(server.Recovery())
-
-	api.AuthSession(engine)
-	api.Public(engine)
-	api.Backend(engine, brokerPool)
 
 	if define.ENABLE_MIDJOURNEY {
 		go func() {
@@ -44,5 +46,5 @@ func main() {
 		go claude.KeepConnection(brokerPool)
 	}
 
-	server.Launched(engine)
+	server.Launched(newHandler(brokerPool))
 }

@@ -3,9 +3,9 @@ package account
 import (
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/soulteary/sparrow/internal/datatypes"
 	"github.com/soulteary/sparrow/internal/define"
+	"github.com/soulteary/sparrow/internal/server"
 )
 
 // Official default function
@@ -133,7 +133,7 @@ func GetFeatures() []string {
 	return features
 }
 
-func AccountCheck(c *gin.Context) {
+func AccountCheck(w http.ResponseWriter, r *http.Request) {
 	plan := datatypes.AccountCheckPlan{
 		AccountUserRole:                "account-owner",
 		SubscriptionExpiresAtTimestamp: nil, // or: "null", 199199199199
@@ -156,5 +156,5 @@ func AccountCheck(c *gin.Context) {
 		Features:    GetFeatures(),
 		AccountPlan: plan,
 	}
-	c.JSON(http.StatusOK, data)
+	server.WriteJSON(w, http.StatusOK, data)
 }

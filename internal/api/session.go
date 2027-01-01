@@ -3,20 +3,17 @@ package api
 import (
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/soulteary/sparrow/internal/define"
 	"github.com/soulteary/sparrow/internal/mock"
+	"github.com/soulteary/sparrow/internal/server"
 )
 
-func AuthSession(r *gin.Engine) {
-	group := r.Group("/api")
-	{
-		if define.ENABLE_MOCK {
-			group.GET("/auth/session", func(c *gin.Context) {
-				c.JSON(http.StatusOK, mock.AuthSession())
-			})
-		} else {
-			// TODO custom API
-		}
+func AuthSession(mux *http.ServeMux) {
+	if define.ENABLE_MOCK {
+		mux.HandleFunc("GET /api/auth/session", func(w http.ResponseWriter, r *http.Request) {
+			server.WriteJSON(w, http.StatusOK, mock.AuthSession())
+		})
+	} else {
+		// TODO custom API
 	}
 }

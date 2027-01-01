@@ -3,13 +3,13 @@ package moderations
 import (
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/soulteary/sparrow/internal/datatypes"
 	"github.com/soulteary/sparrow/internal/define"
+	"github.com/soulteary/sparrow/internal/server"
 )
 
-func GetModerations(c *gin.Context) {
-	c.JSON(http.StatusOK, datatypes.Moderations{
+func GetModerations(w http.ResponseWriter, r *http.Request) {
+	server.WriteJSON(w, http.StatusOK, datatypes.Moderations{
 		Flagged:      false, // maybe
 		Blocked:      false, // must be
 		ModerationID: "modr-" + define.GenerateRandomString(29),

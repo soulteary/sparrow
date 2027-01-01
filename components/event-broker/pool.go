@@ -1,6 +1,9 @@
 package EventBroker
 
-import "fmt"
+import (
+	"fmt"
+	"sync"
+)
 
 type Pool struct {
 	ID              int
@@ -16,8 +19,11 @@ type BrokersPool struct {
 }
 
 var PoolCache []Pool
+var poolMu sync.Mutex
 
 func NewBrokerManager(size int) *BrokersPool {
+	poolMu.Lock()
+	defer poolMu.Unlock()
 	for i := 0; i < size; i++ {
 		broker := NewBroker(i)
 		go broker.Listen()
@@ -27,6 +33,8 @@ func NewBrokerManager(size int) *BrokersPool {
 }
 
 func (broker *BrokersPool) GetBroker(user string, ConversationID string, ParentMessageID string) *Broker {
+	poolMu.Lock()
+	defer poolMu.Unlock()
 	if ParentMessageID != "" {
 		for _, pool := range PoolCache {
 			if pool.Busy {
@@ -62,6 +70,8 @@ func (broker *BrokersPool) GetBroker(user string, ConversationID string, ParentM
 }
 
 func FreePool(id int) {
+	poolMu.Lock()
+	defer poolMu.Unlock()
 	for i := 0; i < len(PoolCache); i++ {
 		if PoolCache[i].ID == id {
 			PoolCache[i].Busy = false

@@ -3,12 +3,12 @@ package models
 import (
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/soulteary/sparrow/internal/datatypes"
 	"github.com/soulteary/sparrow/internal/define"
+	"github.com/soulteary/sparrow/internal/server"
 )
 
-func GetModels(c *gin.Context) {
+func GetModels(w http.ResponseWriter, r *http.Request) {
 	var modelList []datatypes.ModelListItem
 
 	if define.ENABLE_GITHUB_TOP {
@@ -19,7 +19,7 @@ func GetModels(c *gin.Context) {
 	if define.ENABLE_CLAUDE {
 		model := GetClaudeModel()
 		if define.ENABLE_CLAUDE_ONLY {
-			c.JSON(http.StatusOK, datatypes.Models{Models: model})
+			server.WriteJSON(w, http.StatusOK, datatypes.Models{Models: model})
 			return
 		}
 		modelList = append(modelList, model...)
@@ -28,7 +28,7 @@ func GetModels(c *gin.Context) {
 	if define.ENABLE_MIDJOURNEY {
 		model := GetMidJourneyModel()
 		if define.ENABLE_MIDJOURNEY_ONLY {
-			c.JSON(http.StatusOK, datatypes.Models{Models: model})
+			server.WriteJSON(w, http.StatusOK, datatypes.Models{Models: model})
 			return
 		}
 		modelList = append(modelList, model...)
@@ -37,7 +37,7 @@ func GetModels(c *gin.Context) {
 	if define.ENABLE_FLAGSTUDIO {
 		model := GetFlagStudioModel()
 		if define.ENABLE_FLAGSTUDIO_ONLY {
-			c.JSON(http.StatusOK, datatypes.Models{Models: model})
+			server.WriteJSON(w, http.StatusOK, datatypes.Models{Models: model})
 		}
 		modelList = append(modelList, model...)
 	}
@@ -45,7 +45,7 @@ func GetModels(c *gin.Context) {
 	if define.ENABLE_OPENAI_API {
 		model := GetApiWrapper35()
 		if define.ENABLE_OPENAI_API_ONLY {
-			c.JSON(http.StatusOK, datatypes.Models{Models: model})
+			server.WriteJSON(w, http.StatusOK, datatypes.Models{Models: model})
 			return
 		}
 		modelList = append(modelList, model...)
@@ -62,5 +62,5 @@ func GetModels(c *gin.Context) {
 	}
 
 	categories := []datatypes.ModelsCategory{datatypes.MODEL_TEXT_DAVINCI_002_RENDER_SHA_CATEGORY, datatypes.MODEL_GPT4_CATEGORY, datatypes.MODEL_OTHER_CATEGORY}
-	c.JSON(http.StatusOK, datatypes.Models{Models: modelList, Categories: categories})
+	server.WriteJSON(w, http.StatusOK, datatypes.Models{Models: modelList, Categories: categories})
 }

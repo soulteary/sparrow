@@ -1,11 +1,11 @@
 package conversation
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
 
-	"github.com/gin-gonic/gin"
 	eb "github.com/soulteary/sparrow/components/event-broker"
 	lcs "github.com/soulteary/sparrow/components/local-conversation-storage"
 	sr "github.com/soulteary/sparrow/components/stream-responser"
@@ -14,62 +14,70 @@ import (
 	"github.com/soulteary/sparrow/internal/datatypes"
 	"github.com/soulteary/sparrow/internal/define"
 	"github.com/soulteary/sparrow/internal/mock"
+	"github.com/soulteary/sparrow/internal/server"
 )
 
-func GetConversationById(c *gin.Context) {
+func GetConversationById(w http.ResponseWriter, r *http.Request) {
 	if !define.ENABLE_HISTORY_LIST {
-		c.JSON(http.StatusForbidden, "History needs to be enabled")
+		server.WriteJSON(w, http.StatusForbidden, "History needs to be enabled")
 	} else {
-		id := c.Param("id")
+		id := r.PathValue("id")
 
 		// TODO bind user
-		userID := c.Request.Header.Get("x-user-id")
+		userID := r.Header.Get("x-user-id")
 		if userID != "" {
 			fmt.Println("[user]", userID)
 		} else {
 			userID = define.DEFAULT_USER_NAME
 		}
 
-		c.JSON(http.StatusOK, mock.GetConversationById(userID, id))
+		server.WriteJSON(w, http.StatusOK, mock.GetConversationById(userID, id))
 	}
 }
 
-func UpdateConversation(c *gin.Context) {
+func UpdateConversation(w http.ResponseWriter, r *http.Request) {
 	type RequestBody struct {
 		IsVisible bool `json:"is_visible"`
 	}
 	var requestBody RequestBody
-	if err := c.ShouldBindJSON(&requestBody); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if err := json.NewDecoder(r.Body).Decode(&requestBody); err != nil {
+		server.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 
 	if !requestBody.IsVisible {
 		// TODO bind user
-		userID := c.Request.Header.Get("x-user-id")
+		userID := r.Header.Get("x-user-id")
 		if userID != "" {
 			fmt.Println("[user]", userID)
 		} else {
 			userID = define.DEFAULT_USER_NAME
 		}
 
-		id := c.Param("id")
+		id := r.PathValue("id")
 		mock.ClearConversationByID(userID, id)
 	}
 
-	c.JSON(http.StatusOK, datatypes.UpdateConversationResponse{Success: true})
+	server.WriteJSON(w, http.StatusOK, datatypes.UpdateConversationResponse{Success: true})
 }
 
-func CreateConversation(brokerPool *eb.BrokersPool) func(c *gin.Context) {
-	return func(c *gin.Context) {
-		_, data, err := sr.ParseConversationBody(c.Request.Body)
+// The client expects plain error text with a JSON content type on this endpoint.
+func writeConversationError(w http.ResponseWriter, message string) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusTeapot)
+	w.Write([]byte(message))
+}
+
+func CreateConversation(brokerPool *eb.BrokersPool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		_, data, err := sr.ParseConversationBody(r.Body)
 		if err != nil {
-			c.Data(http.StatusTeapot, "application/json; charset=utf-8", []byte(fmt.Sprintf("%v", err)))
+			writeConversationError(w, err.Error())
 			return
 		}
 
 		if data.ParentMessageID == "" {
-			c.Data(http.StatusTeapot, "application/json; charset=utf-8", []byte(fmt.Sprintf("%v", "missing id")))
+			writeConversationError(w, "missing id")
 			return
 		}
 
@@ -81,18 +89,26 @@ func CreateConversation(brokerPool *eb.BrokersPool) func(c *gin.Context) {
 			}
 		}
 		fmt.Println("[conversation]", data.ParentMessageID, data.ConversationID)
-		c.Request.Header.Set("x-conversation-id", data.ConversationID)
-		c.Request.Header.Set("x-parent-message-id", data.ParentMessageID)
+		r.Header.Set("x-conversation-id", data.ConversationID)
+		r.Header.Set("x-parent-message-id", data.ParentMessageID)
 
 		// TODO bind user
-		userID := c.Request.Header.Get("x-user-id")
+		userID := r.Header.Get("x-user-id")
 		if userID != "" {
 			fmt.Println("[user]", userID)
 		} else {
 			userID = define.DEFAULT_USER_NAME
 		}
 
+		if len(data.Messages) == 0 || len(data.Messages[0].Content.Parts) == 0 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		broker := brokerPool.GetBroker(userID, data.ConversationID, data.ParentMessageID)
+		if broker == nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		userModel := strings.TrimSpace(strings.ToLower(data.Model))
 		userPrompt := strings.TrimSpace(data.Messages[0].Content.Parts[0])
 		parentMessageID := data.ParentMessageID
@@ -119,23 +135,23 @@ func CreateConversation(brokerPool *eb.BrokersPool) func(c *gin.Context) {
 		case datatypes.MODEL_MIDJOURNEY.Slug:
 			message := midjourney.BuildMessage(data.ConversationID, parentMessageID, messageID, nextMessageID, userPrompt)
 			midjourney.PostMessage(midjourney.GetConn(false), message)
-			broker.Serve(c, messageChan)
+			broker.Serve(w, r, messageChan)
 			return
 		case datatypes.MODEL_FLAGSTUDIO.Slug:
 			streamGenerated := sr.StreamBuilder(userID, data.ConversationID, parentMessageID, messageID, nextMessageID, userModel, broker, userPrompt, sr.MSG_STATUS_AUTO_MODE)
 			if streamGenerated {
-				broker.Serve(c, messageChan)
+				broker.Serve(w, r, messageChan)
 			}
 			return
 		case datatypes.MODEL_CLAUDE.Slug:
 			message := []byte(fmt.Sprintf("%s\n%s", parentMessageID, userPrompt))
 			claude.PostMessage(claude.GetConn(), message)
-			broker.Serve(c, messageChan)
+			broker.Serve(w, r, messageChan)
 			return
 		default:
 			streamGenerated := sr.StreamBuilder(userID, data.ConversationID, parentMessageID, messageID, nextMessageID, userModel, broker, userPrompt, sr.MSG_STATUS_AUTO_MODE)
 			if streamGenerated {
-				broker.Serve(c, messageChan)
+				broker.Serve(w, r, messageChan)
 			}
 			return
 		}

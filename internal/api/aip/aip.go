@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/soulteary/sparrow/internal/datatypes"
 	"github.com/soulteary/sparrow/internal/define"
+	"github.com/soulteary/sparrow/internal/server"
 )
 
-func GetAIP(c *gin.Context) {
+func GetAIP(w http.ResponseWriter, r *http.Request) {
 	if !define.ENABLE_PLUGIN {
-		c.JSON(http.StatusForbidden, "PLIGIN DISABLED")
+		server.WriteJSON(w, http.StatusForbidden, "PLIGIN DISABLED")
 		return
 	}
 
@@ -46,7 +46,7 @@ func GetAIP(c *gin.Context) {
 		})
 	}
 
-	c.JSON(http.StatusOK, datatypes.AIPluginResponse{
+	server.WriteJSON(w, http.StatusOK, datatypes.AIPluginResponse{
 		Count: 20,
 		Items: items,
 	})

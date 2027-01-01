@@ -1,11 +1,13 @@
 package EventBroker
 
 import (
+	"encoding/json"
 	"io"
 	"log"
+	"net/http"
+	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/soulteary/sparrow/internal/define"
 )
 
@@ -49,44 +51,69 @@ func (broker *Broker) Listen() {
 				select {
 				case client <- event:
 				case <-time.After(define.DEFAULT_EVENT_BROKER_PATIENCE):
-					log.Panicln("Ignore client connection.")
+					// A client may disconnect while another event is in flight.
+					delete(broker.Clients, client)
+					close(client)
+					log.Println("Ignore client connection.")
 				}
 			}
 		}
 	}
 }
 
-func (broker *Broker) Serve(c *gin.Context, messageChan EventChan) {
-	conversationID := c.Request.Header.Get("x-conversation-id")
-	parentMessageID := c.Request.Header.Get("x-parent-message-id")
-
-	c.Header("Content-Type", "text/event-stream; charset=utf-8")
-	c.Header("Cache-Control", "no-cache")
-	c.Header("Connection", "keep-alive")
-	c.Header("Access-Control-Allow-Origin", "*")
-	c.Header("Transfer-Encoding", "chunked")
-	c.Status(200)
-
-	broker.Connect <- messageChan
-	defer func() {
-		broker.Disconnect <- messageChan
-	}()
-
-	c.Stream(func(w io.Writer) bool {
-		event := <-messageChan
-		if event.ConversationID != conversationID || event.ParentMessageID != parentMessageID {
-			return false
+func (broker *Broker) Serve(w http.ResponseWriter, r *http.Request, messageChan EventChan) {
+	conversationID := r.Header.Get("x-conversation-id")
+	parentMessageID := r.Header.Get("x-parent-message-id")
+	w.Header().Set("Content-Type", "text/event-stream;charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Transfer-Encoding", "chunked")
+	select {
+	case broker.Connect <- messageChan:
+	case <-r.Context().Done():
+		return
+	}
+	defer func() { broker.Disconnect <- messageChan }()
+	controller := http.NewResponseController(w)
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case event, ok := <-messageChan:
+			if !ok || event.ConversationID != conversationID || event.ParentMessageID != parentMessageID {
+				return
+			}
+			done := IsLastMessage(event.Payload)
+			if done {
+				defer FreePool(broker.ID)
+			}
+			if err := writeEvent(w, event.Payload); err != nil {
+				return
+			}
+			if controller.Flush() != nil || done {
+				return
+			}
 		}
-		if IsLastMessage(event.Payload) {
-			c.SSEvent("", event.Payload)
-			broker.Disconnect <- messageChan
-			c.Abort()
-			c.Writer.CloseNotify()
-			FreePool(broker.ID)
-		} else {
-			c.SSEvent("", event.Payload)
+	}
+}
+
+var escapeEvent = strings.NewReplacer("\r", `\r`, "\n", "\ndata:")
+
+func writeEvent(w io.Writer, payload any) error {
+	var data string
+	switch v := payload.(type) {
+	case string:
+		data = v
+	case []byte:
+		data = string(v)
+	default:
+		encoded, err := json.Marshal(v)
+		if err != nil {
+			return err
 		}
-		c.Writer.Flush()
-		return true
-	})
+		data = string(encoded)
+	}
+	_, err := io.WriteString(w, "data:"+escapeEvent.Replace(data)+"\n\n")
+	return err
 }

@@ -3,10 +3,10 @@ package account
 import (
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/soulteary/sparrow/internal/mock"
+	"github.com/soulteary/sparrow/internal/server"
 )
 
-func Deactivate(c *gin.Context) {
-	c.JSON(http.StatusOK, mock.Deactivate())
+func Deactivate(w http.ResponseWriter, r *http.Request) {
+	server.WriteJSON(w, http.StatusOK, mock.Deactivate())
 }

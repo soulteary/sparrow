@@ -3,12 +3,12 @@ package settings
 import (
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/soulteary/sparrow/internal/datatypes"
 	"github.com/soulteary/sparrow/internal/define"
+	"github.com/soulteary/sparrow/internal/server"
 )
 
-func BetaFeatures(c *gin.Context) {
+func BetaFeatures(w http.ResponseWriter, r *http.Request) {
 	features := datatypes.BetaFeatures{
 		Browsing:        false,
 		CodeInterpreter: false,
@@ -32,5 +32,5 @@ func BetaFeatures(c *gin.Context) {
 		features.ChatPreferences = true
 	}
 
-	c.JSON(http.StatusOK, features)
+	server.WriteJSON(w, http.StatusOK, features)
 }

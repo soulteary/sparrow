@@ -4,29 +4,29 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/soulteary/sparrow/internal/define"
 	"github.com/soulteary/sparrow/internal/mock"
+	"github.com/soulteary/sparrow/internal/server"
 )
 
-func GetConversationList(c *gin.Context) {
+func GetConversationList(w http.ResponseWriter, r *http.Request) {
 	// TODO bind user
-	userID := c.Request.Header.Get("x-user-id")
+	userID := r.Header.Get("x-user-id")
 	if userID != "" {
 		fmt.Println("[user]", userID)
 	} else {
 		userID = define.DEFAULT_USER_NAME
 	}
-	c.JSON(http.StatusOK, mock.GetConversationList(userID))
+	server.WriteJSON(w, http.StatusOK, mock.GetConversationList(userID))
 }
 
-func ClearConversationList(c *gin.Context) {
+func ClearConversationList(w http.ResponseWriter, r *http.Request) {
 	// TODO bind user
-	userID := c.Request.Header.Get("x-user-id")
+	userID := r.Header.Get("x-user-id")
 	if userID != "" {
 		fmt.Println("[user]", userID)
 	} else {
 		userID = define.DEFAULT_USER_NAME
 	}
-	c.JSON(http.StatusOK, mock.ClearConversationList(userID))
+	server.WriteJSON(w, http.StatusOK, mock.ClearConversationList(userID))
 }

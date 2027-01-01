@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/gin-gonic/gin"
 	"github.com/soulteary/sparrow/internal/datatypes"
 	"github.com/soulteary/sparrow/internal/define"
+	"github.com/soulteary/sparrow/internal/server"
 )
 
 func GetOpengraph(imageUrl string, width int, height int, title string, description string, link string, plugin string) (result datatypes.OpenGraph, err error) {
@@ -30,15 +30,15 @@ func GetOpengraph(imageUrl string, width int, height int, title string, descript
 	return result, nil
 }
 
-func OpengraphTag(c *gin.Context) {
+func OpengraphTag(w http.ResponseWriter, r *http.Request) {
 	if !define.ENABLE_PLUGIN {
-		c.JSON(http.StatusForbidden, "PLIGIN DISABLED")
+		server.WriteJSON(w, http.StatusForbidden, "PLIGIN DISABLED")
 		return
 	}
 
-	target := c.Query("url")
+	target := r.URL.Query().Get("url")
 	if target == "" {
-		c.JSON(http.StatusNotFound, "url is required")
+		server.WriteJSON(w, http.StatusNotFound, "url is required")
 		return
 	}
 
@@ -57,8 +57,8 @@ func OpengraphTag(c *gin.Context) {
 	)
 
 	if err != nil {
-		c.JSON(http.StatusBadGateway, err)
+		server.WriteJSON(w, http.StatusBadGateway, err)
 		return
 	}
-	c.JSON(http.StatusOK, result)
+	server.WriteJSON(w, http.StatusOK, result)
 }
